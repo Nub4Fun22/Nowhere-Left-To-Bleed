@@ -1,0 +1,16 @@
+{
+    "name": "NLTB.Player",
+    "rootNamespace": "NLTB.Player",
+    "references": [
+        "NLTB.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

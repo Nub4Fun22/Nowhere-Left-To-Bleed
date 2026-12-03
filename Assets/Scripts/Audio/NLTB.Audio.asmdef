@@ -1,0 +1,16 @@
+{
+    "name": "NLTB.Audio",
+    "rootNamespace": "NLTB.Audio",
+    "references": [
+        "NLTB.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

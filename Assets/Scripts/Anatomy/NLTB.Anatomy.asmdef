@@ -1,0 +1,16 @@
+{
+    "name": "NLTB.Anatomy",
+    "rootNamespace": "NLTB.Anatomy",
+    "references": [
+        "NLTB.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

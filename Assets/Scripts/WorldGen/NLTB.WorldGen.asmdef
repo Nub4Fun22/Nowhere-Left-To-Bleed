@@ -1,0 +1,16 @@
+{
+    "name": "NLTB.WorldGen",
+    "rootNamespace": "NLTB.WorldGen",
+    "references": [
+        "NLTB.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
