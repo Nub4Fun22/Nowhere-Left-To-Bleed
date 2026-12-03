@@ -2,7 +2,8 @@
     "name": "NLTB.UI",
     "rootNamespace": "NLTB.UI",
     "references": [
-        "NLTB.Core"
+        "NLTB.Core",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

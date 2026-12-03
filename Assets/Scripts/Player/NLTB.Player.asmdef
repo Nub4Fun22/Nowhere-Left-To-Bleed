@@ -2,7 +2,8 @@
     "name": "NLTB.Player",
     "rootNamespace": "NLTB.Player",
     "references": [
-        "NLTB.Core"
+        "NLTB.Core",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
