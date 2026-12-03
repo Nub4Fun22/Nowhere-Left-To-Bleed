@@ -2,7 +2,8 @@
     "name": "NLTB.Anatomy",
     "rootNamespace": "NLTB.Anatomy",
     "references": [
-        "NLTB.Core"
+        "NLTB.Core",
+        "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

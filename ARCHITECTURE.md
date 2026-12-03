@@ -1,9 +1,9 @@
 # Nowhere Left To Bleed — Living Architecture Map
 
 > **Repository:** `https://github.com/Nub4Fun22/Nowhere-Left-To-Bleed`  
-> **Engine & Stack:** Unity 6 / Unity 2022.3 LTS · URP · C# 9.0 · Unity Input System · Unity PhysX (`ConfigurableJoint`) · `Unity.AI.Navigation` (`NavMeshSurface`)  
+> **Engine & Stack:** Unity 6 (`6000.3.30f1`) · URP `17.3.0` · C# 9.0 · Unity Input System `1.20.2` (`activeInputHandler: 1`) · Unity PhysX (`ConfigurableJoint`) · `Unity.AI.Navigation` `2.0.17` (`NavMeshSurface`)  
 > **AI Policy:** 100% local, deterministic Utility AI + FSM (zero live paid APIs). Offline-generated AI TTS/SFX clips routed via event cues.  
-> **Living Document Status:** Phase 1 Complete (Core Architecture, EventBus, Contracts, ScriptableObjects) · Phases 2–4 Mapped
+> **Living Document Status:** Phase 1 & Phase 2 Complete (Core EventBus, FPS Combat, 3 Weapons, Active Ragdoll Anatomy, Pooled URP Blood Decals & One-Click Sandbox) · Phases 3–4 Mapped
 
 ---
 
@@ -11,8 +11,9 @@
 
 1. **Compile-Time Enforced Decoupling (`.asmdef` Boundaries):**
    - `NLTB.Core` has **zero** external package or gameplay-module dependencies.
-   - Feature assemblies (`NLTB.WorldGen`, `NLTB.Player`, `NLTB.Anatomy`, `NLTB.AI`, `NLTB.UI`, `NLTB.Audio`) reference **only** `NLTB.Core` (plus engine UPM packages introduced in Phases 2–4).
-   - Feature modules **never** directly reference one another, eliminating circular dependencies at compile time.
+   - Runtime feature assemblies (`NLTB.WorldGen`, `NLTB.Player`, `NLTB.Anatomy`, `NLTB.AI`, `NLTB.UI`, `NLTB.Audio`) reference **only** `NLTB.Core` (plus engine UPM packages such as `Unity.InputSystem`, `Unity.RenderPipelines.Universal.Runtime`, or `Unity.AI.Navigation`).
+   - Runtime feature modules **never** directly reference one another, eliminating circular dependencies at compile time.
+   - `NLTB.Editor` (`Assets/Editor/NLTB.Editor.asmdef`, `includePlatforms: ["Editor"]`) is Editor-only and composes prefabs, ScriptableObjects, and greybox test scenes without leaking dependencies into player builds.
 2. **Zero-Allocation `GameEventBus`:**
    - Every event payload is an immutable `readonly struct` implementing `IGameEvent`.
    - Generic static channels (`GameEventBus.Channel<T>`) dispatch in `O(1)` without dictionary lookups or boxing, isolate subscriber exceptions, defer re-entrant subscriptions/unsubscriptions safely, and auto-reset on Unity `SubsystemRegistration` (safe when Domain Reload is disabled).
@@ -35,23 +36,17 @@ flowchart TB
         IFACE["Interfaces & Contracts\nILimbHitbox · IAnatomicalEntity · IDamageable\nIBarricadeable · IVentNode · IUtilitySabotageable"]
     end
 
-    subgraph WORLD["NLTB.WorldGen (Phase 4)"]
-        SEED["SeedManager & HouseGenerator\n(RoomModules + VentNetwork)"]
-        NAV["Runtime NavMeshSurface Baker"]
-        UTIL["Doors / Barricades / Power & Phone Utilities"]
+    subgraph PLAYER["NLTB.Player (Phase 2 Complete · Parkour Phase 4)"]
+        INP["PlayerInputHandler\n(New Input System + Input Buffering)"]
+        FPC["PlayerController\n(WASD, Look, Sprint, Crouch, Jump, Stamina)"]
+        WEP["WeaponController & CombatSystem\n(Knife, Crowbar, Pistol · SphereCast/RaycastNonAlloc)"]
+        FEEL["HitstopController & CameraShakeController\n(Unscaled-Time Freeze & Directional Kick)"]
     end
 
-    subgraph PLAYER["NLTB.Player (Phases 2 & 4)"]
-        FPC["FPS Controller & Stamina"]
-        PARKOUR["Tactical Traversal\n(Vault / Mantle / Vent Crawl)"]
-        WEP["Weapon Controller\n(Knife, Crowbar/Hatchet, Pistol)"]
-        FEEL["Hitstop & Directional Camera Shake"]
-    end
-
-    subgraph ANATOMY["NLTB.Anatomy (Phase 2)"]
-        HITBOX["LimbHitbox x6\n(Head, Torso, L/R Arm, L/R Leg)"]
-        RAG["ActiveRagdollController\n(ConfigurableJoint Impulses & Limp/Crawl/Disarm)"]
-        GORE["Pooled URP Decal Projector\n(Wounds, Splatters, Bleed Trails)"]
+    subgraph ANATOMY["NLTB.Anatomy (Phase 2 Complete)"]
+        HITBOX["LimbHitbox x6 & AnatomicalHealth\n(Head, Torso, L/R Arm, L/R Leg · Disarm/Limp/Crawl/Bleed)"]
+        RAG["ActiveRagdollController\n(PhysX ConfigurableJoint SlerpDrives & PD Balance)"]
+        GORE["BloodDecalPool\n(Object-Pooled URP DecalProjector · GoreLevel Aware)"]
     end
 
     subgraph AI["NLTB.AI (Phase 3)"]
@@ -60,10 +55,16 @@ flowchart TB
         MORALE["Contagious Morale & Pain Engine"]
     end
 
-    subgraph UI["NLTB.UI (Phases 3 & 4)"]
-        F3["F3 Judge Debug Overlay"]
-        HUD["HUD, Pause Menu & Gore Toggle"]
-        MENU["Quick Start Seed & Objective Menu"]
+    subgraph WORLD["NLTB.WorldGen (Phase 4)"]
+        SEED["SeedManager & HouseGenerator\n(RoomModules + VentNetwork)"]
+        NAV["Runtime NavMeshSurface Baker"]
+        UTIL["Doors / Barricades / Power & Phone Utilities"]
+    end
+
+    subgraph UI["NLTB.UI (Sandbox HUD Phase 2 · Full UI Phases 3-4)"]
+        HUD["SandboxCombatHud\n(Crosshair, Weapon/Ammo, Stamina, Trauma Feed, F3/F4)"]
+        F3["F3 Judge Debug Overlay (Phase 3)"]
+        MENU["Quick Start Seed & Pause/Gore Menu (Phase 4)"]
     end
 
     subgraph AUDIO["NLTB.Audio (Phases 2 & 3)"]
@@ -71,41 +72,51 @@ flowchart TB
         TTS["Offline AI TTS Voice Bark Player"]
     end
 
-    %% WorldGen -> Core
-    SEED -->|"LevelGenerationStartedEvent\nLevelGeneratedEvent"| BUS
-    NAV -->|"NavMeshRebakedEvent"| BUS
-    UTIL -->|"BarricadeStateChangedEvent\nUtilitySabotagedEvent"| BUS
-    SEED -.->|"IWorldTelemetrySource"| TEL
+    subgraph EDITOR["NLTB.Editor (Editor-Only Tooling)"]
+        GEN["Phase2SandboxGenerator\n(One-Click Assets, Prefabs, URP Decal Feature & Scene)"]
+    end
 
     %% Player -> Core
-    WEP -->|"ILimbHitbox / IBarricadeable"| IFACE
-    WEP -->|"PlayerAttackPerformedEvent\nWeaponImpactEvent\nHitstopRequestedEvent\nCameraShakeRequestedEvent"| BUS
-    PARKOUR -->|"PlayerTraversalStateChangedEvent\nNoiseEmittedEvent (VentCrawl)"| BUS
-    FPC -->|"PlayerStaminaChangedEvent\nNoiseEmittedEvent (Footsteps)"| BUS
-    BUS -->|"HitstopRequestedEvent\nCameraShakeRequestedEvent"| FEEL
+    INP --> FPC
+    INP --> WEP
+    WEP -->|"ILimbHitbox / IBarricadeable / IDamageable"| IFACE
+    WEP -->|"PlayerWeaponEquippedEvent · PlayerAttackPerformedEvent\nWeaponImpactEvent · HitstopRequestedEvent · CameraShakeRequestedEvent"| BUS
+    FPC -->|"PlayerStaminaChangedEvent · PlayerTraversalStateChangedEvent\nNoiseEmittedEvent (Footsteps / Gunshot / Melee)"| BUS
+    BUS -->|"HitstopRequestedEvent · CameraShakeRequestedEvent"| FEEL
 
     %% Anatomy <-> Core
-    HITBOX -->|"LimbDamagedEvent\nLimbCrippledEvent\nEntityDisarmedEvent\nEntityIncapacitatedEvent"| BUS
-    HITBOX -->|"RagdollImpulseEvent\nBleedTickEvent"| BUS
-    BUS -->|"LimbDamagedEvent\nBleedTickEvent\nGoreLevelChangedEvent"| GORE
-    BUS -->|"RagdollImpulseEvent"| RAG
+    HITBOX -->|"LimbDamagedEvent · LimbCrippledEvent\nEntityDisarmedEvent · EntityIncapacitatedEvent"| BUS
+    HITBOX -->|"RagdollImpulseEvent · BleedTickEvent"| BUS
+    HITBOX -.->|"INpcTelemetrySource"| TEL
+    HITBOX --> RAG
+    BUS -->|"LimbDamagedEvent · BleedTickEvent · GoreLevelChangedEvent"| GORE
 
     %% AI <-> Core
-    BUS -->|"NoiseEmittedEvent\nUtilitySabotagedEvent"| PERC
-    BUS -->|"LimbDamagedEvent (Brutal)\nLimbCrippledEvent\nEntityIncapacitatedEvent"| MORALE
+    BUS -->|"NoiseEmittedEvent · UtilitySabotagedEvent"| PERC
+    BUS -->|"LimbDamagedEvent (Brutal) · LimbCrippledEvent · EntityIncapacitatedEvent"| MORALE
     PERC --> UTILAI
     MORALE --> UTILAI
-    UTILAI -->|"NpcStateChangedEvent\nNpcMoraleChangedEvent\nPoliceCallStateChangedEvent\nVoiceBarkRequestedEvent"| BUS
+    UTILAI -->|"NpcStateChangedEvent · NpcMoraleChangedEvent\nPoliceCallStateChangedEvent · VoiceBarkRequestedEvent"| BUS
     UTILAI -.->|"INpcTelemetrySource"| TEL
 
+    %% WorldGen -> Core
+    SEED -->|"LevelGenerationStartedEvent · LevelGeneratedEvent"| BUS
+    NAV -->|"NavMeshRebakedEvent"| BUS
+    UTIL -->|"BarricadeStateChangedEvent · UtilitySabotagedEvent"| BUS
+    SEED -.->|"IWorldTelemetrySource"| TEL
+
     %% UI <-> Core
+    TEL -->|"Zero-Alloc Snapshots"| HUD
     TEL -->|"Zero-Alloc Snapshots"| F3
-    SET <-->|"GoreLevelChangedEvent\nDebugOverlayToggledEvent"| HUD
-    BUS -->|"ObjectiveUpdatedEvent\nPoliceCallStateChangedEvent\nPlayerWeaponEquippedEvent"| HUD
+    SET <-->|"GoreLevelChangedEvent · DebugOverlayToggledEvent"| HUD
+    BUS -->|"PlayerWeaponEquippedEvent · PlayerStaminaChangedEvent\nLimbDamagedEvent · LimbCrippledEvent · EntityDisarmedEvent"| HUD
 
     %% Audio <- Core
-    BUS -->|"WeaponImpactEvent\nBarricadeStateChangedEvent"| SFX
+    BUS -->|"WeaponImpactEvent · BarricadeStateChangedEvent"| SFX
     BUS -->|"VoiceBarkRequestedEvent"| TTS
+
+    %% Editor tooling
+    GEN -.->|"Authors Prefabs, Assets & Scene (Editor Only)"| DATA
 ```
 
 ---
@@ -154,23 +165,24 @@ stateDiagram-v2
 
 ## 4. Module & Folder Structure
 
-| Assembly / Folder | Phase | References | Responsibilities |
+| Assembly / Folder | Phase | References | Implemented / Planned Scripts |
 | :--- | :---: | :--- | :--- |
-| `Assets/Scripts/Core/` (`NLTB.Core`) | **1** | *(None — pure UnityEngine)* | `GameEventBus`, `GameSettings`, `DebugTelemetryRegistry`, Enums, `IGameEvent` structs, Interfaces, `WeaponData`, `NPCProfileData` |
-| `Assets/Scripts/Anatomy/` (`NLTB.Anatomy`) | **2** | `NLTB.Core`, URP *(Phase 2)* | `LimbHitbox`, `AnatomicalHealthController`, `ActiveRagdollController`, `BloodDecalPooler` (`URP Decal Projector`) |
-| `Assets/Scripts/Player/` (`NLTB.Player`) | **2, 4** | `NLTB.Core`, InputSystem *(Phase 2)* | `FirstPersonController`, `WeaponController`, `HitstopController`, `CameraShakeController`, `TacticalTraversalController` (Vault/Mantle/Vent) |
-| `Assets/Scripts/Audio/` (`NLTB.Audio`) | **2, 3** | `NLTB.Core` | `CombatAudioController`, `VoiceBarkAudioController` (offline AI TTS clips) |
-| `Assets/Scripts/AI/` (`NLTB.AI`) | **3** | `NLTB.Core`, AI.Navigation *(Phase 3)* | `NpcPerceptionSensor`, `NpcMoraleController`, `NpcUtilityBrain`, `NpcStateMachine`, `NpcBarricadeAction`, `NpcPoliceCallAction` |
-| `Assets/Scripts/UI/` (`NLTB.UI`) | **3, 4** | `NLTB.Core`, InputSystem *(Phase 3)* | `JudgeDebugOverlay` (`F3`), `GameplayHudController`, `PauseSettingsMenu` (Gore Toggle), `QuickStartMenuController` |
-| `Assets/Scripts/WorldGen/` (`NLTB.WorldGen`) | **4** | `NLTB.Core`, AI.Navigation *(Phase 4)* | `SeedManager`, `HouseGenerator`, `RoomModule`, `VentNetwork`, `BarricadeableDoor`, `UtilitySabotagePoint`, `RuntimeNavMeshBaker` |
+| `Assets/Scripts/Core/` (`NLTB.Core`) | **1 (Done)** | *(None — pure UnityEngine)* | `GameEventBus`, `GameSettings`, `DebugTelemetryRegistry`, Enums, `IGameEvent` structs, Interfaces, `WeaponData`, `NPCProfileData` |
+| `Assets/Scripts/Player/` (`NLTB.Player`) | **2 (Done), 4** | `NLTB.Core`, `Unity.InputSystem` | **Phase 2:** `PlayerInputHandler`, `PlayerController`, `WeaponController`, `CombatSystem`, `HitstopController`, `CameraShakeController` · **Phase 4:** `TacticalTraversalController` (Vault/Mantle/Vent) |
+| `Assets/Scripts/Anatomy/` (`NLTB.Anatomy`) | **2 (Done)** | `NLTB.Core`, `Unity.RenderPipelines.Universal.Runtime` | **Phase 2:** `LimbHitbox`, `AnatomicalHealth`, `ActiveRagdollController`, `BloodDecalPool` |
+| `Assets/Scripts/UI/` (`NLTB.UI`) | **2 (Partial), 3–4** | `NLTB.Core`, `Unity.InputSystem` | **Phase 2:** `SandboxCombatHud` · **Phase 3:** `JudgeDebugOverlay` (`F3`) · **Phase 4:** `PauseSettingsMenu`, `QuickStartMenuController` |
+| `Assets/Editor/` (`NLTB.Editor`) | **2 (Done)** | `NLTB.Core`, `NLTB.Player`, `NLTB.Anatomy`, `NLTB.UI`, `Unity.InputSystem`, URP Runtime/Core | **Phase 2:** `Phase2SandboxGenerator` (`Tools/Nowhere Left To Bleed/Generate Phase 2 Combat Sandbox`) |
+| `Assets/Scripts/Audio/` (`NLTB.Audio`) | **3** | `NLTB.Core` | `CombatAudioController`, `VoiceBarkAudioController` (offline AI TTS clips) |
+| `Assets/Scripts/AI/` (`NLTB.AI`) | **3** | `NLTB.Core`, `Unity.AI.Navigation` *(Phase 3)* | `NpcPerceptionSensor`, `NpcMoraleController`, `NpcUtilityBrain`, `NpcStateMachine`, `NpcBarricadeAction`, `NpcPoliceCallAction` |
+| `Assets/Scripts/WorldGen/` (`NLTB.WorldGen`) | **4** | `NLTB.Core`, `Unity.AI.Navigation` *(Phase 4)* | `SeedManager`, `HouseGenerator`, `RoomModule`, `VentNetwork`, `BarricadeableDoor`, `UtilitySabotagePoint`, `RuntimeNavMeshBaker` |
 
-### Core Files Implemented in Phase 1
-- **Bus & Settings:** `Assets/Scripts/Core/GameEventBus.cs`, `Assets/Scripts/Core/GameSettings.cs`
-- **Telemetry Hub:** `Assets/Scripts/Core/Telemetry/DebugTelemetryRegistry.cs`
-- **ScriptableObjects:** `Assets/Scripts/Core/Data/WeaponData.cs`, `Assets/Scripts/Core/Data/NPCProfileData.cs`
-- **Enums:** `Assets/Scripts/Core/Enums/{AnatomyEnums,WeaponEnums,AIEnums,GameplayEnums}.cs`
-- **Interfaces:** `Assets/Scripts/Core/Interfaces/{ICombatInterfaces,IInteractionInterfaces,ITelemetryInterfaces}.cs`
-- **Event Contracts:** `Assets/Scripts/Core/Events/{IGameEvent,AnatomyEvents,PlayerEvents,AIEvents,WorldGenEvents,GameplayEvents}.cs`
+### Implemented Assets & Scripts Inventory
+- **Phase 1 (`NLTB.Core`):** `GameEventBus.cs`, `GameSettings.cs`, `Telemetry/DebugTelemetryRegistry.cs`, `Data/WeaponData.cs`, `Data/NPCProfileData.cs`, `Enums/*.cs`, `Interfaces/*.cs`, `Events/*.cs`
+- **Input Configuration:** `Assets/Settings/Input/NLTBInputActions.inputactions` (`Player` + `UI` maps, `KeyboardMouse` + `Gamepad` schemes, `activeInputHandler: 1`)
+- **Phase 2 (`NLTB.Player`):** `PlayerInputHandler.cs`, `PlayerController.cs`, `WeaponController.cs`, `CombatSystem.cs`, `HitstopController.cs`, `CameraShakeController.cs`
+- **Phase 2 (`NLTB.Anatomy`):** `LimbHitbox.cs`, `AnatomicalHealth.cs`, `ActiveRagdollController.cs`, `BloodDecalPool.cs`
+- **Phase 2 (`NLTB.UI`):** `SandboxCombatHud.cs`
+- **Phase 2 (`NLTB.Editor`):** `Phase2SandboxGenerator.cs`
 
 ---
 
@@ -178,35 +190,35 @@ stateDiagram-v2
 
 | Event Struct | Source File | Primary Publisher(s) | Primary Subscriber(s) |
 | :--- | :--- | :--- | :--- |
-| `LimbDamagedEvent` | `Core/Events/AnatomyEvents.cs` | `Anatomy` | `Anatomy` (DecalPooler), `AI` (Contagion), `Audio`, `UI` |
-| `LimbCrippledEvent` | `Core/Events/AnatomyEvents.cs` | `Anatomy` | `AI` (Mobility/Morale), `Audio`, `UI` |
-| `EntityDisarmedEvent` | `Core/Events/AnatomyEvents.cs` | `Anatomy` | `AI` (Drop FightBack), `Audio` |
-| `EntityIncapacitatedEvent` | `Core/Events/AnatomyEvents.cs` | `Anatomy` | `AI` (AllyDowned Contagion), `WorldGen`/RunManager (Objectives), `Audio`, `UI` |
-| `RagdollImpulseEvent` | `Core/Events/AnatomyEvents.cs` | `Anatomy` | `Anatomy` (`ActiveRagdollController`) |
-| `BleedTickEvent` | `Core/Events/AnatomyEvents.cs` | `Anatomy` | `Anatomy` (`BloodDecalPooler`) |
-| `PlayerWeaponEquippedEvent` | `Core/Events/PlayerEvents.cs` | `Player` | `UI` (HUD), `Audio` |
-| `PlayerAttackPerformedEvent` | `Core/Events/PlayerEvents.cs` | `Player` | `Audio`, `UI` (Ammo/Crosshair) |
-| `WeaponImpactEvent` | `Core/Events/PlayerEvents.cs` | `Player` | `Audio`, `Anatomy` (VFX/Decal) |
-| `PlayerStaminaChangedEvent` | `Core/Events/PlayerEvents.cs` | `Player` | `UI` (HUD) |
-| `PlayerTraversalStateChangedEvent` | `Core/Events/PlayerEvents.cs` | `Player` | `Audio`, `UI` |
-| `PlayerHealthChangedEvent` | `Core/Events/PlayerEvents.cs` | `Player` | `UI` (HUD), `Audio` |
-| `HitstopRequestedEvent` | `Core/Events/PlayerEvents.cs` | `Player` / `Anatomy` | `Player` (`HitstopController`) |
-| `CameraShakeRequestedEvent` | `Core/Events/PlayerEvents.cs` | `Player` / `Anatomy` | `Player` (`CameraShakeController`) |
-| `NoiseEmittedEvent` | `Core/Events/AIEvents.cs` | `Player`, `AI`, `WorldGen` | `AI` (Perception), `Core` (`DebugTelemetryRegistry`), `Audio` |
+| `LimbDamagedEvent` | `Core/Events/AnatomyEvents.cs` | `AnatomicalHealth` (`Anatomy`) | `BloodDecalPool` (`Anatomy`), `SandboxCombatHud` (`UI`), `AI` (Contagion), `Audio` |
+| `LimbCrippledEvent` | `Core/Events/AnatomyEvents.cs` | `AnatomicalHealth` (`Anatomy`) | `SandboxCombatHud` (`UI`), `AI` (Mobility/Morale), `Audio` |
+| `EntityDisarmedEvent` | `Core/Events/AnatomyEvents.cs` | `AnatomicalHealth` (`Anatomy`) | `SandboxCombatHud` (`UI`), `AI` (Drop FightBack), `Audio` |
+| `EntityIncapacitatedEvent` | `Core/Events/AnatomyEvents.cs` | `AnatomicalHealth` (`Anatomy`) | `SandboxCombatHud` (`UI`), `AI` (AllyDowned Contagion), RunManager, `Audio` |
+| `RagdollImpulseEvent` | `Core/Events/AnatomyEvents.cs` | `AnatomicalHealth` (`Anatomy`) | Diagnostics / `Audio` / `VFX` (impulse applied directly to sibling `ActiveRagdollController`) |
+| `BleedTickEvent` | `Core/Events/AnatomyEvents.cs` | `AnatomicalHealth` (`Anatomy`) | `BloodDecalPool` (`Anatomy`) |
+| `PlayerWeaponEquippedEvent` | `Core/Events/PlayerEvents.cs` | `WeaponController` (`Player`) | `SandboxCombatHud` (`UI`), `Audio` |
+| `PlayerAttackPerformedEvent` | `Core/Events/PlayerEvents.cs` | `CombatSystem` (`Player`) | `Audio`, `UI` |
+| `WeaponImpactEvent` | `Core/Events/PlayerEvents.cs` | `CombatSystem` (`Player`) | `Audio`, VFX |
+| `PlayerStaminaChangedEvent` | `Core/Events/PlayerEvents.cs` | `PlayerController` (`Player`) | `SandboxCombatHud` (`UI`) |
+| `PlayerTraversalStateChangedEvent` | `Core/Events/PlayerEvents.cs` | `PlayerController` (`Player`) | `Audio`, `UI` |
+| `PlayerHealthChangedEvent` | `Core/Events/PlayerEvents.cs` | `Player` | `UI`, `Audio` |
+| `HitstopRequestedEvent` | `Core/Events/PlayerEvents.cs` | `CombatSystem` (`Player`) | `HitstopController` (`Player`) |
+| `CameraShakeRequestedEvent` | `Core/Events/PlayerEvents.cs` | `CombatSystem` (`Player`) | `CameraShakeController` (`Player`) |
+| `NoiseEmittedEvent` | `Core/Events/AIEvents.cs` | `PlayerController` / `CombatSystem`, `AI`, `WorldGen` | `DebugTelemetryRegistry` (`Core`), `AI` (Perception), `Audio` |
 | `NpcStateChangedEvent` | `Core/Events/AIEvents.cs` | `AI` | `Audio`, `UI` |
 | `NpcMoraleChangedEvent` | `Core/Events/AIEvents.cs` | `AI` | `UI`, `Audio` |
 | `NpcAlertedEvent` | `Core/Events/AIEvents.cs` | `AI` | `Audio`, `UI` |
 | `PoliceCallStateChangedEvent` | `Core/Events/AIEvents.cs` | `AI` | `UI` (Urgent Alert), `Audio`, RunManager |
 | `VoiceBarkRequestedEvent` | `Core/Events/AIEvents.cs` | `AI`, `Anatomy` | `Audio` (Offline TTS Player) |
-| `LevelGenerationStartedEvent` | `Core/Events/WorldGenEvents.cs` | `WorldGen` | `UI` (Loading), `AI` (Reset) |
-| `LevelGeneratedEvent` | `Core/Events/WorldGenEvents.cs` | `WorldGen` | `Player` (Spawn), `UI`, `Audio` |
+| `LevelGenerationStartedEvent` | `Core/Events/WorldGenEvents.cs` | `WorldGen` | `UI`, `AI` |
+| `LevelGeneratedEvent` | `Core/Events/WorldGenEvents.cs` | `WorldGen` | `Player`, `UI`, `Audio` |
 | `NavMeshRebakedEvent` | `Core/Events/WorldGenEvents.cs` | `WorldGen` | `AI` (Enable `NavMeshAgent`) |
 | `BarricadeStateChangedEvent` | `Core/Events/WorldGenEvents.cs` | `WorldGen` / `AI` | `Audio`, `AI`, `UI` |
 | `UtilitySabotagedEvent` | `Core/Events/WorldGenEvents.cs` | `WorldGen` | `AI` (Interrupt `CallPolice` / Darken Vision), `Audio`, `UI` |
-| `RunStateChangedEvent` | `Core/Events/GameplayEvents.cs` | RunManager / `UI` | All Modules (Pause/Resume/End) |
-| `ObjectiveUpdatedEvent` | `Core/Events/GameplayEvents.cs` | RunManager | `UI` (HUD), `Audio` |
-| `GoreLevelChangedEvent` | `Core/Events/GameplayEvents.cs` | `Core` (`GameSettings`) | `Anatomy` (`BloodDecalPooler`), `UI` |
-| `DebugOverlayToggledEvent` | `Core/Events/GameplayEvents.cs` | `Core` (`GameSettings`) | `UI` (`JudgeDebugOverlay`) |
+| `RunStateChangedEvent` | `Core/Events/GameplayEvents.cs` | RunManager / `UI` | `HitstopController` (`Player`), All Modules |
+| `ObjectiveUpdatedEvent` | `Core/Events/GameplayEvents.cs` | RunManager | `UI`, `Audio` |
+| `GoreLevelChangedEvent` | `Core/Events/GameplayEvents.cs` | `GameSettings` (`Core`) | `BloodDecalPool` (`Anatomy`), `SandboxCombatHud` (`UI`) |
+| `DebugOverlayToggledEvent` | `Core/Events/GameplayEvents.cs` | `GameSettings` (`Core`) | `SandboxCombatHud` / `JudgeDebugOverlay` (`UI`) |
 
 ---
 
@@ -214,23 +226,25 @@ stateDiagram-v2
 
 | Observed Symptom | Most Likely Cause | Exact Scripts / Contracts to Inspect |
 | :--- | :--- | :--- |
-| **Compile error: circular reference or missing type between gameplay folders** | A script in `Player`, `AI`, `Anatomy`, `WorldGen`, `UI`, or `Audio` tried to directly import another feature assembly. | Check the module's `.asmdef` under `Assets/Scripts/<Module>/`. Move shared contracts to `Assets/Scripts/Core/Interfaces/` or communicate via `GameEventBus.cs`. |
-| **Events stop firing or double-fire after restarting Play Mode (Fast Enter Play Mode)** | Static subscriber leak or missing `Unsubscribe` in `OnDisable()`. | Check `GameEventBus.cs` (`ResetOnSubsystemRegistration`) and verify every `OnEnable` subscription has a matching `Unsubscribe` in `OnDisable`. |
-| **Weapon swing passes through NPC without damaging specific limbs** | Collider lacks `ILimbHitbox` implementation, layer mask excludes limb hitboxes, or `Range`/`HitRadius` is too small. | Inspect `Assets/Scripts/Core/Interfaces/ICombatInterfaces.cs` (`ILimbHitbox`), `WeaponData.cs` (`LightAttack` / `HeavyAttack`), and Phase 2 `LimbHitbox` + `WeaponController`. |
-| **Leg trauma does not trigger limping/crawling, or arm trauma does not disarm** | `CrippledThresholdNormalized` too low, or AI/Ragdoll not subscribing to `LimbCrippledEvent` / `EntityDisarmedEvent`. | Inspect `NPCProfileData.cs` (`LimbHealthProfile`), `AnatomyEvents.cs`, and Phase 2/3 `AnatomicalHealthController` + `NpcLocomotion`. |
-| **Blood decals stop spawning or cause frame drops below 60 FPS** | `GoreLevel` set to `Standard` (reduced decals), URP Decal Renderer Feature disabled on URP Asset, or pool exhausted without recycling oldest decal. | Inspect `GameSettings.cs` (`GoreLevel`), `LimbDamagedEvent` / `BleedTickEvent`, and Phase 2 `BloodDecalPooler`. |
-| **NPC ignores player crawling through air vents** | Player vent traversal not publishing `NoiseEmittedEvent` with `IsInsideVent = true`, or `VentNoiseSensitivityMultiplier` set too low. | Inspect `AIEvents.cs` (`NoiseEmittedEvent`), `NPCProfileData.cs` (`NpcPerceptionProfile`), and Phase 3 `NpcPerceptionSensor`. |
-| **Witnessing brutal trauma or ally death does not cause nearby NPCs to panic** | `IsBrutalTrauma` not exceeding `brutalTraumaDamageThreshold`, or `ContagionWitnessRadius` / LOS check blocking morale drop. | Inspect `NPCProfileData.cs` (`brutalTraumaDamageThreshold`, `NpcPsychologyProfile`) and `AnatomyEvents.cs` (`LimbDamagedEvent`, `EntityIncapacitatedEvent`). |
-| **NPC finishes calling police even after phone line/power is cut** | `UtilitySabotagedEvent` not published with `UtilityType.PhoneLine` / `PowerBox`, or `CallPolice` state not subscribed to `UtilitySabotagedEvent`. | Inspect `WorldGenEvents.cs` (`UtilitySabotagedEvent`), `IInteractionInterfaces.cs` (`IUtilitySabotageable`), and Phase 3 `NpcPoliceCallAction`. |
-| **Barricaded door ignores Crowbar/Hatchet hits** | `WeaponData.canBreakBarricades` is `false` or hit raycast didn't resolve `IBarricadeable`. | Inspect `WeaponData.cs` (`CanBreakBarricades`, `GetBarricadeDamage`) and `IInteractionInterfaces.cs` (`IBarricadeable`). |
-| **F3 Judge Debug Overlay shows empty NPC list, missing Seed, or no Noise pings** | NPC/WorldGen didn't register with `DebugTelemetryRegistry` in `OnEnable`, or `DebugTelemetryRegistry.EnsureSubscribed()` wasn't active. | Inspect `Assets/Scripts/Core/Telemetry/DebugTelemetryRegistry.cs`, `ITelemetryInterfaces.cs`, and `GameSettings.cs` (`ToggleDebugOverlay`). |
-| **NPCs freeze or fail to pathfind after seeded house generation** | `NavMeshAgent` enabled before `NavMeshRebakedEvent`, or generated `RoomModule` doorways lack NavMesh connectivity. | Inspect `WorldGenEvents.cs` (`NavMeshRebakedEvent`) and Phase 4 `HouseGenerator` + `RuntimeNavMeshBaker`. |
-| **Same Seed produces different house layouts across runs** | `UnityEngine.Random` used instead of isolated `System.Random` streams per generation stage. | Inspect Phase 4 `SeedManager` and `HouseGenerator` (ensure deterministic isolated PRNG streams). |
+| **Compile error: circular reference or missing type between gameplay folders** | A runtime script in `Player`, `AI`, `Anatomy`, `WorldGen`, `UI`, or `Audio` tried to import another feature assembly directly. | Check the module's `.asmdef` under `Assets/Scripts/<Module>/`. Move shared contracts to `Assets/Scripts/Core/Interfaces/` or communicate via `GameEventBus.cs`. |
+| **Legacy Input Manager deprecation banner or unresponsive controls** | `activeInputHandler` is not `1` (New Input System Only), or cursor is unlocked after pressing `Esc`. | Verify `ProjectSettings/ProjectSettings.asset` (`activeInputHandler: 1`), `Assets/Settings/Input/NLTBInputActions.inputactions`, and `Assets/Scripts/Player/PlayerInputHandler.cs` (click Game View to re-lock cursor). |
+| **Events stop firing or double-fire after restarting Play Mode (Fast Enter Play Mode)** | Static subscriber leak or missing `Unsubscribe` in `OnDisable()`. | Check `GameEventBus.cs` (`ResetOnSubsystemRegistration`) and `AnatomicalHealth.cs` (`ResetStaticRegistry`). Verify matching `OnEnable`/`OnDisable` subscriptions. |
+| **Weapon swing or gunshot passes through dummy without hitting specific limbs** | Collider lacks `LimbHitbox` (`ILimbHitbox`), `hitLayerMask` excludes the dummy's layer, or `Range`/`HitRadius` is too small. | Inspect `Assets/Scripts/Player/CombatSystem.cs` (`TryResolveAnatomicalHit`), `Assets/Scripts/Anatomy/LimbHitbox.cs`, and `WeaponData` assets under `Assets/ScriptableObjects/Weapons/`. |
+| **Leg trauma does not make dummy limp/kneel/crawl, or RightArm trauma does not drop held baton** | `CrippledThresholdNormalized` not yet crossed, `heldRightHandItem` unassigned, or `ActiveRagdollController` joint drives not configured. | Inspect `Assets/Scripts/Anatomy/AnatomicalHealth.cs` (`HandleLimbCrippledConsequence`, `RecalculateMobility`, `DisarmHeldItem`) and `Assets/Scripts/Anatomy/ActiveRagdollController.cs` (`SetMobilityPosture`, `SetLimbCrippled`). |
+| **Active ragdoll jitters, launches into orbit, or self-collides** | Bone transforms have non-uniform scale (`!= Vector3.one`), self-collisions not ignored, or `ConfigurableJoint` drives exceed stable damping. | Inspect `Assets/Scripts/Anatomy/ActiveRagdollController.cs` (`DisableSelfCollisions`, `ApplyActiveTorsoBalance`) and `Assets/Editor/Phase2SandboxGenerator.cs` (`CreateArticulatedBone`, `ConnectJoint`). |
+| **Blood decals do not appear on dummies, walls, or floor** | URP `DecalRendererFeature` missing from `UniversalRendererData`, `BloodDecalPool` missing from scene, or `M_BloodDecal.mat` missing `Base_Map` texture. | Re-run `Tools/Nowhere Left To Bleed/Generate Phase 2 Combat Sandbox` or inspect `Assets/New Universal Render Pipeline Asset_Renderer.asset` and `Assets/Scripts/Anatomy/BloodDecalPool.cs`. |
+| **Time remains frozen in slow-motion after an impact** | `HitstopController` disabled mid-hitstop or `RunStateChangedEvent` left `_isGamePaused` true. | Inspect `Assets/Scripts/Player/HitstopController.cs` (`RestoreTimeScale`, `OnDisable`). |
+| **Gore Toggle (`F4`) does not reduce active blood decals** | `BloodDecalPool` not subscribed to `GoreLevelChangedEvent` or `standardGoreMaxActive` too high. | Inspect `Assets/Scripts/Core/GameSettings.cs` (`ToggleGoreLevel`) and `Assets/Scripts/Anatomy/BloodDecalPool.cs` (`OnGoreLevelChanged`). |
+| **NPC ignores player crawling through air vents (Phase 3+)** | Player vent traversal not publishing `NoiseEmittedEvent` with `IsInsideVent = true`, or `VentNoiseSensitivityMultiplier` too low. | Inspect `AIEvents.cs` (`NoiseEmittedEvent`), `NPCProfileData.cs` (`NpcPerceptionProfile`), and Phase 3 `NpcPerceptionSensor`. |
+| **Witnessing brutal trauma or ally death does not drop nearby NPC morale (Phase 3+)** | `IsBrutalTrauma` threshold too high or `ContagionWitnessRadius` / LOS check blocking morale drop. | Inspect `NPCProfileData.cs` (`brutalTraumaDamageThreshold`, `NpcPsychologyProfile`) and `AnatomicalHealth.cs` (`isBrutalTrauma`). |
+| **F3 Telemetry shows empty NPC list or no Noise pings** | `AnatomicalHealth` / `WorldGen` didn't register with `DebugTelemetryRegistry` in `OnEnable`, or `DebugTelemetryRegistry.EnsureSubscribed()` wasn't active. | Inspect `Assets/Scripts/Core/Telemetry/DebugTelemetryRegistry.cs`, `Assets/Scripts/Anatomy/AnatomicalHealth.cs`, and `Assets/Scripts/UI/SandboxCombatHud.cs`. |
+| **NPCs freeze after seeded house generation (Phase 4)** | `NavMeshAgent` enabled before `NavMeshRebakedEvent`, or generated `RoomModule` doorways lack NavMesh connectivity. | Inspect `WorldGenEvents.cs` (`NavMeshRebakedEvent`) and Phase 4 `HouseGenerator` + `RuntimeNavMeshBaker`. |
 
 ---
 
-## 7. Unity Project Setup Checklist (Required UPM Packages for Phases 2–4)
+## 7. Unity Project Setup Verification
 
-- **Universal RP (`com.unity.render-pipelines.universal`)** — URP rendering + **Decal Renderer Feature** enabled on the active URP Renderer asset (required for pooled `URP Decal Projector` wounds & blood splatters).
-- **Input System (`com.unity.inputsystem`)** — New Input System for responsive FPS movement, input-buffered combat, tactical parkour, and `F3` overlay toggle.
-- **AI Navigation (`com.unity.ai.navigation`)** — Runtime `NavMeshSurface` baking after procedural house generation.
+- **Unity Version:** `6000.3.30f1` (Unity 6.3)
+- **Universal RP (`com.unity.render-pipelines.universal` `17.3.0`)** — Active URP Renderer automatically configured with `DecalRendererFeature` by `Phase2SandboxGenerator`.
+- **Input System (`com.unity.inputsystem` `1.20.2`)** — Active Input Handling set exclusively to `Input System Package (New)` (`activeInputHandler: 1`).
+- **AI Navigation (`com.unity.ai.navigation` `2.0.17`)** — Installed and ready for Phase 3–4 AI navigation & runtime `NavMeshSurface` baking.
